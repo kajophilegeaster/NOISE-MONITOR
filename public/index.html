@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Noise Monitor – Surveillance Sonore IoT</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Dashboard CSS -->
+  <link rel="stylesheet" href="/css/dashboard.css" />
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════
+     SIDEBAR
+═══════════════════════════════════════════════════ -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <span class="logo-icon">◈</span>
+    <div class="logo-text">
+      <span class="logo-title">NOISE</span>
+      <span class="logo-sub">MONITOR</span>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <a href="#dashboard" class="nav-item active" data-section="dashboard">
+      <span class="nav-icon">▦</span>
+      <span class="nav-label">Tableau de bord</span>
+    </a>
+    <a href="#capteurs" class="nav-item" data-section="capteurs">
+      <span class="nav-icon">⬡</span>
+      <span class="nav-label">Capteurs</span>
+    </a>
+    <a href="#historique" class="nav-item" data-section="historique">
+      <span class="nav-icon">⟁</span>
+      <span class="nav-label">Historique</span>
+    </a>
+    <a href="#alertes" class="nav-item" data-section="alertes">
+      <span class="nav-icon">⚑</span>
+      <span class="nav-label">Alertes</span>
+      <span class="nav-badge" id="badge-alertes">0</span>
+    </a>
+    <a href="#parametres" class="nav-item" data-section="parametres">
+      <span class="nav-icon">⚙</span>
+      <span class="nav-label">Paramètres</span>
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="connection-status" id="conn-status">
+      <span class="status-dot"></span>
+      <span class="status-text">Connexion…</span>
+    </div>
+  </div>
+</aside>
+
+<!-- ══════════════════════════════════════════════════
+     MAIN CONTENT
+═══════════════════════════════════════════════════ -->
+<main class="main-content">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <button class="burger" id="burger-btn" aria-label="Menu">☰</button>
+    <div class="topbar-title" id="page-title">Tableau de bord</div>
+    <div class="topbar-right">
+      <div class="live-indicator">
+        <span class="pulse-dot"></span>
+        <span>LIVE</span>
+      </div>
+      <div class="topbar-time" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- ─── SECTION : DASHBOARD ─────────────────────── -->
+  <section class="section active" id="section-dashboard">
+
+    <!-- Cartes statistiques -->
+    <div class="stats-grid">
+      <div class="stat-card" data-color="cyan">
+        <div class="stat-icon">⬡</div>
+        <div class="stat-body">
+          <div class="stat-value" id="stat-capteurs">—</div>
+          <div class="stat-label">Capteurs actifs</div>
+        </div>
+        <div class="stat-trend" id="trend-capteurs"></div>
+      </div>
+      <div class="stat-card" data-color="green">
+        <div class="stat-icon">◎</div>
+        <div class="stat-body">
+          <div class="stat-value" id="stat-moyen"><span>—</span> <small>dB</small></div>
+          <div class="stat-label">Niveau moyen (24 h)</div>
+        </div>
+      </div>
+      <div class="stat-card" data-color="yellow">
+        <div class="stat-icon">▲</div>
+        <div class="stat-body">
+          <div class="stat-value" id="stat-max"><span>—</span> <small>dB</small></div>
+          <div class="stat-label">Niveau maximal (24 h)</div>
+        </div>
+      </div>
+      <div class="stat-card" data-color="red">
+        <div class="stat-icon">⚑</div>
+        <div class="stat-body">
+          <div class="stat-value" id="stat-alertes">—</div>
+          <div class="stat-label">Alertes actives</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Graphique + Carte -->
+    <div class="charts-row">
+      <div class="panel chart-panel">
+        <div class="panel-header">
+          <span class="panel-title">Évolution sonore en temps réel</span>
+          <div class="chart-controls">
+            <select id="chart-capteur" class="ctrl-select">
+              <option value="1">Capteur A1</option>
+            </select>
+            <select id="chart-range" class="ctrl-select">
+              <option value="60">1 heure</option>
+              <option value="180">3 heures</option>
+              <option value="1440">24 heures</option>
+            </select>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="noiseChart"></canvas>
+        </div>
+      </div>
+
+      <div class="panel map-panel">
+        <div class="panel-header">
+          <span class="panel-title">Carte des capteurs</span>
+          <div class="map-legend">
+            <span class="legend-dot green"></span><span>0–60 dB</span>
+            <span class="legend-dot yellow"></span><span>61–80 dB</span>
+            <span class="legend-dot red"></span><span>&gt;80 dB</span>
+          </div>
+        </div>
+        <div id="map"></div>
+      </div>
+    </div>
+
+    <!-- Mesures récentes -->
+    <div class="panel table-panel">
+      <div class="panel-header">
+        <span class="panel-title">Dernières mesures</span>
+        <span class="panel-badge" id="last-update">—</span>
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table" id="mesures-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Capteur</th>
+              <th>Localisation</th>
+              <th>Niveau (dB)</th>
+              <th>Date / Heure</th>
+              <th>Statut</th>
+            </tr>
+          </thead>
+          <tbody id="mesures-tbody">
+            <tr class="skeleton-row"><td colspan="6">Chargement…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ─── SECTION : CAPTEURS ──────────────────────── -->
+  <section class="section" id="section-capteurs">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Liste des capteurs</span>
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table" id="capteurs-table">
+          <thead>
+            <tr>
+              <th>ID</th><th>Nom</th><th>Localisation</th>
+              <th>Lat / Lon</th><th>Statut</th><th>Créé le</th>
+            </tr>
+          </thead>
+          <tbody id="capteurs-tbody">
+            <tr class="skeleton-row"><td colspan="6">Chargement…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── SECTION : HISTORIQUE ────────────────────── -->
+  <section class="section" id="section-historique">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Historique des mesures</span>
+        <select id="hist-capteur" class="ctrl-select">
+          <option value="">Tous les capteurs</option>
+        </select>
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table" id="hist-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Capteur</th><th>Localisation</th>
+              <th>Niveau (dB)</th><th>Date / Heure</th><th>Statut</th>
+            </tr>
+          </thead>
+          <tbody id="hist-tbody">
+            <tr class="skeleton-row"><td colspan="6">Chargement…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── SECTION : ALERTES ───────────────────────── -->
+  <section class="section" id="section-alertes">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Alertes sonores</span>
+        <select id="alert-filter" class="ctrl-select">
+          <option value="">Toutes</option>
+          <option value="active">Actives</option>
+          <option value="acquittee">Acquittées</option>
+          <option value="resolue">Résolues</option>
+        </select>
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table" id="alertes-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Capteur</th><th>Localisation</th>
+              <th>Niveau (dB)</th><th>Seuil</th><th>Statut</th>
+              <th>Date</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="alertes-tbody">
+            <tr class="skeleton-row"><td colspan="8">Chargement…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── SECTION : PARAMÈTRES ────────────────────── -->
+  <section class="section" id="section-parametres">
+    <div class="panel" style="max-width:520px">
+      <div class="panel-header"><span class="panel-title">Paramètres</span></div>
+      <div class="settings-list">
+        <div class="settings-item">
+          <label>Seuil d'alerte (dB)</label>
+          <input type="number" id="param-seuil" class="settings-input" value="80" min="40" max="140" />
+        </div>
+        <div class="settings-item">
+          <label>Intervalle de rafraîchissement (s)</label>
+          <input type="number" id="param-interval" class="settings-input" value="30" min="5" max="300" />
+        </div>
+        <div class="settings-item">
+          <label>Thème</label>
+          <button class="btn-theme" id="theme-toggle">☀ Mode clair</button>
+        </div>
+        <div class="settings-item">
+          <label>Version API</label>
+          <span class="settings-value">v1.0.0 – Node.js / Express</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Toast notifications -->
+<div class="toast-container" id="toasts"></div>
+
+<!-- Overlay mobile -->
+<div class="overlay" id="overlay"></div>
+
+<!-- ── Scripts ─────────────────────────────────────── -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/dashboard.js"></script>
+</body>
+</html>
